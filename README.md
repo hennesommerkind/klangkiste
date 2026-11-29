@@ -124,7 +124,9 @@ sich die zuletzt gesehene Zeit, damit erschienene Folgen nach einem Start ohne W
 ## MQTT
 
 Status (JSON, retained): `klangkiste/state` · Erreichbarkeit: `klangkiste/status` ·
-gelesene Karten: `klangkiste/card`
+Figuren: `klangkiste/card` – `{"id": …, "known": true/false, "event": "placed"/"removed"}` beim
+Aufstellen und Herunternehmen. Beispiel für ein Lichtsignal (grün/rot, danach alter Zustand):
+`extras/homeassistant/lampe-figur-signal.yaml`.
 
 Befehle an `klangkiste/cmd/…`: `play_pause`, `play`, `pause`, `next`, `prev`, `stop`,
 `vol_up`, `vol_down`, `volume` (0–100), `stream` (ON/OFF), `play_folder` (Ordnername),

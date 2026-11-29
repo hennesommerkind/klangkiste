@@ -97,9 +97,10 @@ class Mqtt:
             s["stream"] = "ON" if s.get("stream") else "OFF"
             self.client.publish(f"{self.base}/state", json.dumps(s, ensure_ascii=False), retain=True)
 
-    def publish_card(self, card_id, known):
+    def publish_card(self, card_id, known, event="placed"):
+        """Figur aufgelegt (event placed) oder abgenommen (event removed) – z. B. für Lampen-Signale in Home Assistant."""
         if self.client and self.connected:
-            self.client.publish(f"{self.base}/card", json.dumps({"id": card_id, "known": known}))
+            self.client.publish(f"{self.base}/card", json.dumps({"id": card_id, "known": known, "event": event}))
 
     def _discovery(self, client):
         base, name = self.base, self.store.config["name"]

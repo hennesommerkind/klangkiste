@@ -486,6 +486,7 @@ class Box:
             return
         log.info("Karte aufgelegt: %s (%s)", main, "bekannt" if key else "unbekannt")
         self.mqtt.publish_card(main, bool(key))
+        self.card_on_reader = (main, bool(key))
         if not key:
             self.last_unknown = main
             self.emit("card", {"id": main, "known": False})
@@ -544,6 +545,10 @@ class Box:
     def on_remove(self):
         log.info("Karte entfernt")
         self.card_present = False
+        last = getattr(self, "card_on_reader", None)
+        if last:
+            self.mqtt.publish_card(last[0], last[1], "removed")
+            self.card_on_reader = None
         self.emit("card_removed", {})
         if self.store.config["audio"]["pause_on_remove"] and self.active_card:
             self.resume_after_spotify = False  # Figur ist weg: nach Spotify nicht weiterspielen
