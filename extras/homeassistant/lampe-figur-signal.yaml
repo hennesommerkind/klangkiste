@@ -8,7 +8,8 @@
 # Schnell hintereinander (Figur drauf und gleich wieder runter): Der neue Durchlauf bricht das laufende
 # Signal ab, zeigt sofort seine Farbe und stellt danach den Zustand von VOR dem ersten Signal wieder her.
 # Neu gemerkt wird der Zustand nur, wenn das letzte Signal länger als 5 s her ist – sonst würde die
-# Lampe sich das grüne Signal als „vorher“ merken.
+# Lampe sich das grüne Signal als „vorher“ merken. Zurückgestellt wird zweimal (sofort und nach
+# 1,5 s), weil Zigbee-Lampen einzelne Befehle kurz nacheinander gelegentlich verschlucken.
 alias: Klangkiste – Lampe zeigt Figur an
 description: Grün beim Aufstellen, rot beim Herunternehmen, danach alter Zustand
 mode: restart
@@ -38,6 +39,7 @@ actions:
           snapshot_entities:
             - "{{ lampe }}"
   - action: light.turn_on
+    continue_on_error: true        # ein Fehler beim Signal darf das Zurückstellen nicht verhindern
     target:
       entity_id: "{{ lampe }}"
     data:
@@ -46,9 +48,16 @@ actions:
       transition: 0
   - delay:
       milliseconds: 1200
-  # zurück wie vorher (war sie aus, geht sie wieder aus)
+  # zurück wie vorher (war sie aus, geht sie wieder aus) – ohne Übergang: manche Zigbee-Lampen
+  # (z. B. IKEA) überhören Farb- und Helligkeitsbefehle mit Übergang, wenn kurz davor ein anderer kam
   - action: scene.turn_on
+    continue_on_error: true
     target:
       entity_id: scene.klangkiste_lampe_vorher
-    data:
-      transition: 0.5
+  # Funkbefehle gehen gelegentlich verloren: nach kurzer Pause noch einmal zurückstellen
+  - delay:
+      milliseconds: 1500
+  - action: scene.turn_on
+    continue_on_error: true
+    target:
+      entity_id: scene.klangkiste_lampe_vorher
