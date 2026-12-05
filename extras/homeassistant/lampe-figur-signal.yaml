@@ -7,8 +7,8 @@
 #
 # Schnell hintereinander (Figur drauf und gleich wieder runter): Der neue Durchlauf bricht das laufende
 # Signal ab, zeigt sofort seine Farbe und stellt danach den Zustand von VOR dem ersten Signal wieder her.
-# Neu gemerkt wird der Zustand nur, wenn das letzte Signal länger als 5 s her ist – sonst würde die
-# Lampe sich das grüne Signal als „vorher“ merken. Zurückgestellt wird zweimal (sofort und nach
+# Neu gemerkt wird der Zustand nur, wenn das letzte Signal länger als 10 s her ist und die Lampe
+# nicht gerade selbst rot oder grün leuchtet – sonst würde sie sich das Signal als „vorher“ merken. Zurückgestellt wird zweimal (sofort und nach
 # 1,5 s), weil Zigbee-Lampen einzelne Befehle kurz nacheinander gelegentlich verschlucken.
 alias: Klangkiste – Lampe zeigt Figur an
 description: Grün beim Aufstellen, rot beim Herunternehmen, danach alter Zustand
@@ -23,11 +23,19 @@ actions:
   - variables:
       lampe: light.schreibtischlampe_ole
       farbe: "{{ [255, 0, 0] if trigger.payload_json.event | default('placed') == 'removed' else [0, 255, 0] }}"
+      # Zeigt die Lampe gerade selbst noch ein Signal (sattes Rot/Grün, volle Helligkeit)? Dann ist ihr
+      # Zustand kein „vorher“ – das passiert, wenn sie einen Befehl verschluckt oder ihn spät meldet.
+      signal_jetzt: >-
+        {% set hs = state_attr(lampe, 'hs_color') %}
+        {{ is_state(lampe, 'on') and hs is not none and hs[1] > 85
+           and (state_attr(lampe, 'brightness') or 0) > 240
+           and (hs[0] < 15 or hs[0] > 345 or (hs[0] > 100 and hs[0] < 140)) }}
       # this = Zustand der Automatisierung beim Auslösen, last_triggered also der VORIGE Durchlauf
       frisch: >-
-        {{ this.attributes.last_triggered is none
-           or (now() - this.attributes.last_triggered).total_seconds() > 5
-           or states('scene.klangkiste_lampe_vorher') in ['unknown', 'unavailable'] }}
+        {{ states('scene.klangkiste_lampe_vorher') in ['unknown', 'unavailable']
+           or ((this.attributes.last_triggered is none
+                or (now() - this.attributes.last_triggered).total_seconds() > 10)
+               and not signal_jetzt) }}
   # Zustand merken (an/aus, Helligkeit, Farbe) – nur wenn gerade kein Signal läuft
   - if:
       - condition: template
