@@ -23,6 +23,8 @@ DEFAULTS = {
     },
     "system": {
         "leds": True,                 # Lämpchen auf der Platine des Raspberry Pi (rot/grün)
+        "quiet_from": "19:00",        # Ruhezeit: keine Ansagen und kein Startton von selbst
+        "quiet_to": "07:00",          # (Adresse ansagen per Knopf geht immer)
     },
     "buttons": [
         {"pin": 27, "action": "prev"},

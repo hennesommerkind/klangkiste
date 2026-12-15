@@ -38,7 +38,9 @@ def _split(line):
 
 
 class Network:
-    BOOT_GRACE = 60       # Sekunden ohne Netz (nach dem Start oder im Betrieb), bevor das Not-WLAN aufgeht
+    BOOT_GRACE = 180      # Start ohne Netz: so lange warten (ein Router braucht nach Stromausfall Minuten), dann Not-WLAN
+    LOST_GRACE = 900      # Netz im Betrieb verloren (Router startet neu, Update): viel länger warten
+    RECONNECT = 45        # ohne Netz: so oft selbst neu verbinden
     CHECK = 15
     RETRY_IDLE = 300      # im Not-WLAN: so lange ohne Bedienung, dann bekannte Netze erneut versuchen
 
@@ -49,6 +51,8 @@ class Network:
         self.available = bool(shutil.which("nmcli"))
         self.hotspot = False
         self.connected = False
+        self.ever_connected = False         # seit dem Start schon einmal im Netz gewesen
+        self.silent = False                 # Not-WLAN ging ohne Zutun auf (nachts!): nicht ansagen
         self.ssid = ""
         self.cached_networks = []
         self._task = None
@@ -164,7 +168,16 @@ class Network:
             raise NetworkError("Das eigene WLAN kann hier nicht gelöscht werden")
         await self._nm("connection", "delete", "id", name)
 
-    async def _start_hotspot(self):
+    async def _reconnect(self):
+        """Bekannte Netze aktiv suchen und verbinden – NetworkManager gibt nach einigen Fehlversuchen
+        selbst auf oder wartet lange, etwa wenn der Router gerade neu startet."""
+        await self._nm("device", "wifi", "rescan", check=False)
+        await asyncio.sleep(5)
+        await self._nm("--wait", "25", "device", "connect", "wlan0", timeout=35, check=False)
+        return await self.refresh()
+
+    async def _start_hotspot(self, silent=False):
+        self.silent = silent
         c = self.cfg
         pw = c["hotspot_password"]
         if len(pw) < 8:
@@ -198,33 +211,49 @@ class Network:
         started = time.monotonic()
         lost_since = started   # seit wann ohne Netz (beim Start: seit dem Start)
         was_connected = None
+        last_try, tries = started, 0
         while True:
             try:
                 async with self._lock:
                     await self.refresh()
+                    now = time.monotonic()
                     if self.connected and was_connected is not True:
+                        if was_connected is False:
+                            log.info("Wieder im Netz: %s", self.ssid)
+                        self.ever_connected, tries = True, 0
                         self.on_event("connected", self.ssid)
                     if not self.connected and was_connected:
-                        lost_since = time.monotonic()  # z. B. Router startet neu: erst einmal abwarten
+                        lost_since = last_try = now
+                        log.info("Netz verloren – warte und verbinde neu")
                     was_connected = self.connected
-                    if not self.connected and not self.hotspot and self.cfg["hotspot"] \
-                            and time.monotonic() - lost_since > self.BOOT_GRACE:
-                        try:
-                            await self.scan()  # Liste merken, solange der Pi noch suchen kann
-                        except NetworkError:
-                            pass
-                        await self._start_hotspot()
-                    elif self.hotspot and time.monotonic() - self.last_activity() > self.RETRY_IDLE \
-                            and time.monotonic() - started > self.RETRY_IDLE:
+                    grace = self.LOST_GRACE if self.ever_connected else self.BOOT_GRACE
+                    if not self.connected and not self.hotspot:
+                        if self.cfg["hotspot"] and now - lost_since > grace:
+                            try:
+                                await self.scan()  # Liste merken, solange der Pi noch suchen kann
+                            except NetworkError:
+                                pass
+                            # Nach einem Ausfall im Betrieb still: dann sitzt niemand davor, der es einrichten will
+                            await self._start_hotspot(silent=self.ever_connected)
+                        elif now - last_try > self.RECONNECT:
+                            last_try, tries = now, tries + 1
+                            if tries % 6 == 0:      # hilft, wenn der WLAN-Chip sich verhakt hat
+                                await self._nm("radio", "wifi", "off", check=False)
+                                await asyncio.sleep(3)
+                                await self._nm("radio", "wifi", "on", check=False)
+                                await asyncio.sleep(5)
+                            await self._reconnect()
+                    elif self.hotspot and now - self.last_activity() > self.RETRY_IDLE \
+                            and now - started > self.RETRY_IDLE:
                         # Niemand nutzt das Not-WLAN: bekannte Netze noch einmal probieren
                         log.info("Versuche bekannte WLANs erneut")
                         await self._nm("connection", "down", HOTSPOT, check=False)
-                        for _ in range(9):
-                            await asyncio.sleep(5)
-                            if await self.refresh():
+                        for _ in range(2):
+                            if await self._reconnect():
                                 break
+                            await asyncio.sleep(5)
                         if not self.connected:
-                            await self._start_hotspot()
+                            await self._start_hotspot(silent=True)   # nie wiederholt ansagen
                         started = time.monotonic() - self.RETRY_IDLE + 1  # nächster Versuch in 5 min
             except asyncio.CancelledError:
                 raise

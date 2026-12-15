@@ -12,10 +12,16 @@ einrichten, sichern.
   die Knöpfe steuern immer die Quelle, die zuletzt gespielt hat
 - **Bluetooth-Kopfhörer** (bluez-alsa): koppeln in der Oberfläche, automatisch verbinden,
   Ton nur über Kopfhörer, Pause beim Trennen, eigene Höchstlautstärke
-- **Not-WLAN**: ohne bekanntes Netz öffnet die Box nach einer Minute ein eigenes WLAN
-  („Klangkiste“, Kennwort einstellbar), Oberfläche dann unter http://10.42.0.1
+- **Not-WLAN**: findet die Box nach dem Start drei Minuten lang kein bekanntes Netz, öffnet sie ein eigenes
+  WLAN („Klangkiste“, Kennwort einstellbar), Oberfläche dann unter http://10.42.0.1. Fällt das Heimnetz im
+  Betrieb aus (Router startet neu oder spielt ein Update ein), verbindet sie alle 45 Sekunden selbst neu und
+  öffnet das Not-WLAN erst nach 15 Minuten – ohne Ansage. Solange niemand es benutzt, probiert sie alle
+  fünf Minuten wieder das Heimnetz.
 - **Ansagen**: Startton beim Systemstart; die Box sagt ihre IP-Adresse, wenn Play/Pause
-  drei Sekunden gehalten wird und nachdem man ihr über das Not-WLAN ein Netz beigebracht hat
+  drei Sekunden gehalten wird und nachdem man ihr über das Not-WLAN ein Netz beigebracht hat.
+  **Ruhezeit** von 19 bis 7 Uhr: Dann sagt und spielt die Box von selbst nichts (kein Startton, keine
+  Not-WLAN-Ansage); die Ansage per Knopf geht immer. Zeiten: `quiet_from`/`quiet_to` unter `system` in der
+  `config.json`.
 - **Lämpchen aus**: rote und grüne LED des Raspberry Pi in den Einstellungen abschaltbar
 - **Suche** in Hörspielen, Musik (Ordner und Titel) und Karten
 - **Web-App**: auf dem Startbildschirm ablegen (iPhone vollständig; Android mit voller

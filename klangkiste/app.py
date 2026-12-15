@@ -9,6 +9,7 @@ import mimetypes
 import os
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse, quote
 
@@ -126,7 +127,7 @@ class Box:
             if self.player.state.get("state") != "offline":
                 await asyncio.to_thread(self.player.set_headphones, self.bluetooth.connected)
                 await asyncio.to_thread(self.player.set_volume, self.store.config["audio"]["volume_start"])
-                if system.booted_recently() and not self.mock:
+                if system.booted_recently() and not self.mock and not self.quiet_time():
                     # Ton nur beim Systemstart, nicht nach Updates oder Neustart des Dienstes
                     await asyncio.to_thread(sounds.chime, self.store.config["audio"]["volume_start"])
                 return
@@ -286,12 +287,25 @@ class Box:
         if kind == "connected_from_hotspot":
             # Nur nach dem Wechsel aus dem Not-WLAN ansagen – sonst nur auf Knopfdruck
             self.loop.run_in_executor(None, self._announce_later)
+        elif kind == "connected":
+            self.loop.call_later(5, self.publish_state)     # Anzeige und Home Assistant wieder auf Stand
+        elif kind == "hotspot" and (self.network.silent or self.quiet_time()):
+            log.info("Eigenes WLAN geöffnet – ohne Ansage")
         elif kind == "hotspot":
             ssid = self.store.config["wifi"]["hotspot_ssid"]
             self.loop.run_in_executor(None, self._say_paused,
                                       f"Kein bekanntes WLAN gefunden. Verbinde dich mit dem WLAN {ssid} "
                                       f"und öffne im Browser {sounds.speakable_ip(HOTSPOT_IP)}.")
         self._emit("network", {"kind": kind, "info": info})
+
+    def quiet_time(self):
+        """Ruhezeit (abends und nachts): Die Box sagt und spielt dann von selbst nichts."""
+        c = self.store.config["system"]
+        a, b = str(c.get("quiet_from") or "19:00"), str(c.get("quiet_to") or "07:00")
+        now = datetime.now().strftime("%H:%M")
+        if a == b:
+            return False
+        return (a <= now or now < b) if a > b else (a <= now < b)
 
     def _announce_later(self):
         time.sleep(8)  # Adresse vom Router abwarten
@@ -573,7 +587,9 @@ def ok(data=None):
 
 @web.middleware
 async def guard(request, handler):
-    if request.path.startswith("/api/"):
+    if request.path.startswith("/api/") and request.remote not in ("127.0.0.1", "::1"):
+        # Nur echte Bedienung zählt – nicht die Selbstprüfung der Box (monitor.sh fragt alle 15 s):
+        # sonst gälte das Not-WLAN als „in Benutzung“ und die Box käme nie ins Heimnetz zurück.
         request.app["box"]._activity = time.monotonic()
     # Schutz vor fremden Webseiten, die im Heimnetz Befehle absetzen wollen
     if request.method != "GET":
