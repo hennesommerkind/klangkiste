@@ -1405,7 +1405,12 @@ async def api_system_action(request):
     if action not in ("reboot", "shutdown", "restart"):
         raise ValueError("Unbekannte Aktion")
     if action != "restart":
-        await asyncio.to_thread(b.player.stop)
+        # Ist der Abspieler abgestürzt, muss Neustarten/Ausschalten trotzdem gehen –
+        # gerade dann braucht man es.
+        try:
+            await asyncio.to_thread(b.player.stop)
+        except Exception as e:
+            log.warning("Abspieler ließ sich vor %s nicht stoppen: %s", action, e)
     asyncio.get_running_loop().call_later(0.5, lambda: asyncio.ensure_future(system.power(action, b.mock)))
     return ok()
 

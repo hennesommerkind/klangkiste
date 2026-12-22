@@ -121,6 +121,17 @@ if [ -f /usr/lib/systemd/system/mpd.service ]; then
         rm -f /etc/systemd/system/mpd.service.new
     fi
 fi
+# Stürzt MPD ab, soll er von selbst wiederkommen – sonst bleibt die Box stumm,
+# bis jemand den Strom trennt.
+install -d /etc/systemd/system/mpd.service.d
+MPD_DROPIN=/etc/systemd/system/mpd.service.d/klangkiste.conf
+printf '[Unit]\nStartLimitIntervalSec=60\nStartLimitBurst=5\n\n[Service]\nRestart=always\nRestartSec=3\n' > "$MPD_DROPIN.new"
+if ! cmp -s "$MPD_DROPIN.new" "$MPD_DROPIN"; then
+    mv "$MPD_DROPIN.new" "$MPD_DROPIN"
+    systemctl daemon-reload
+else
+    rm -f "$MPD_DROPIN.new"
+fi
 # Auf „online“ wartet nichts, was die Box braucht
 systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
 
