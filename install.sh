@@ -150,19 +150,27 @@ if [ "$SPOTIFY" = 1 ]; then
         systemctl disable --now raspotify 2>/dev/null || true
         apt-get purge -y -q raspotify || true
     fi
-    if [ ! -x /usr/local/bin/go-librespot ]; then
+    # Feste Version: Spotify ändert gelegentlich die Anmeldung, dann hilft nur eine neuere. Nummer hier
+    # anheben, das nächste Update spielt sie ein. (0.10.8: Anmeldung vom Handy, seit Dezember 2026 nötig)
+    GLR_VERSION=0.10.8
+    GLR_MARK=/usr/local/share/klangkiste/go-librespot.version
+    if [ ! -x /usr/local/bin/go-librespot ] || [ "$(cat "$GLR_MARK" 2>/dev/null)" != "$GLR_VERSION" ]; then
         case "$(uname -m)" in
             aarch64) VARIANT=arm64 ;; armv7l|armv6l) VARIANT=armv6_rpi ;; x86_64) VARIANT=x86_64 ;;
             *) VARIANT="" ;;
         esac
         if [ -n "$VARIANT" ]; then
             TMP=$(mktemp -d)
-            if curl -fsSL -o "$TMP/glr.tar.gz" \
-                "https://github.com/devgianlu/go-librespot/releases/latest/download/go-librespot_linux_${VARIANT}.tar.gz"; then
-                tar -xzf "$TMP/glr.tar.gz" -C "$TMP" go-librespot
+            if curl -fsSL --connect-timeout 15 --max-time 300 -o "$TMP/glr.tar.gz" \
+                "https://github.com/devgianlu/go-librespot/releases/download/v${GLR_VERSION}/go-librespot_linux_${VARIANT}.tar.gz" \
+                && tar -xzf "$TMP/glr.tar.gz" -C "$TMP" go-librespot; then
                 install -m 755 "$TMP/go-librespot" /usr/local/bin/go-librespot
+                install -d "$(dirname "$GLR_MARK")"
+                echo "$GLR_VERSION" > "$GLR_MARK"
+                GLR_CHANGED=1
+                echo "go-librespot $GLR_VERSION eingespielt"
             else
-                echo "go-librespot ließ sich nicht herunterladen – die Box läuft auch ohne Spotify."
+                echo "go-librespot $GLR_VERSION ließ sich nicht laden – die Box läuft auch ohne; nächster Versuch beim nächsten Update."
             fi
             rm -rf "$TMP"
         fi

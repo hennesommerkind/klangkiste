@@ -11,6 +11,8 @@ h "Dienste"
 for s in klangkiste mpd go-librespot NetworkManager avahi-daemon bluealsa; do
     printf '%-16s %-9s Neustarts: %s\n' "$s" "$(systemctl is-active $s 2>/dev/null)" "$(systemctl show -p NRestarts --value $s 2>/dev/null)"
 done
+h "Spotify (go-librespot $(cat /usr/local/share/klangkiste/go-librespot.version 2>/dev/null || echo 'alte Version'))"
+journalctl -u go-librespot --no-pager -o short 2>/dev/null | grep -E "level=(warn|error|fatal)|zeroconf" | sed -E 's/(username|user)=[^ ]+/\1=…/g' | tail -10
 h "Klangkiste: Start und Fehler seit dem Einschalten"
 journalctl -b -u klangkiste --no-pager -o short-precise 2>/dev/null | grep -E "Started|Stopping|Stopped|Running on|ERROR|Traceback|Error|killed|timed out" | tail -25
 h "Letztes Update"; tail -5 /var/lib/klangkiste/update.log 2>/dev/null
