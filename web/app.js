@@ -959,7 +959,7 @@ const viewSettings = run(async () => {
     ${sw("g-resume", "Hörspiele fortsetzen", cfg.audio.resume, "Hörspiele gehen an der letzten Stelle weiter, auch nach einer anderen Karte. Musik beginnt immer von vorn.")}
     <p class="small muted">Beim Einschalten spielt die Box einen kurzen Ton, sobald sie bereit ist. Ihre Adresse sagt sie, wenn du Play/Pause drei Sekunden gedrückt hältst – und nachdem du ihr über das eigene Not-WLAN ein neues WLAN beigebracht hast.</p>
     <div class="actions row" style="margin-top:12px"><span class="muted small" style="margin-right:auto">Regler und Schalter hier gelten erst nach „Speichern“.</span><button class="btn primary" id="g-save">Speichern</button></div>`)}
-  ${sec("buttons", "Knöpfe", `<p class="muted small">Du musst die Box nicht öffnen: „Knopf anlernen“ erkennt selbst, an welchem Anschluss ein Knopf hängt.</p>
+  ${sec("buttons", "Knöpfe", `<p class="muted small">Du musst die Box nicht öffnen: „Knopf anlernen“ erkennt selbst, an welchem Anschluss ein Knopf hängt. Vor und Zurück springen bei kurzem Druck und spulen, solange du sie gedrückt hältst.</p>
     <ul class="list" id="b-list"></ul>
     <div class="row wrap" style="margin-top:14px"><button class="btn" id="b-learn">${ICON.plus} Knopf anlernen</button><button class="btn primary" id="b-save">Speichern</button></div>
     <h2 style="margin-top:24px">Drehregler für die Lautstärke</h2>

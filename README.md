@@ -6,6 +6,8 @@ einrichten, sichern.
 
 - **Weboberfläche** fürs Handy und den Computer: Musikverwaltung mit Upload, Cover, Karten
 - **Knöpfe ohne Aufschrauben**: Anlernmodus erkennt, an welchem GPIO ein Knopf hängt
+- **Spulen**: Vor/Zurück gedrückt halten (ab 0,6 Sekunden) spult, nach 2 und 5 Sekunden schneller – über
+  Titelgrenzen hinweg, aber nicht aus der laufenden Folge hinaus. Kurz drücken springt beim Loslassen.
 - **MQTT** mit automatischer Erkennung in Home Assistant
 - **Im Haus hören**: MP3-Stream für MusicCast (über Home Assistant)
 - **Spotify Connect** (go-librespot): Spotify pausiert die Figur und gibt danach an sie zurück,

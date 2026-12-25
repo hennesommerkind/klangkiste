@@ -60,6 +60,7 @@ class Box:
         self.clients = set()
         self._unmute_to = 0
         self._vol_lock = threading.Lock()
+        self._scrub_lock = threading.Lock()
         self._vol_target, self._vol_time = 0, 0.0
         self.closing = False
         self.learn = None
@@ -417,6 +418,24 @@ class Box:
                 self._vol_target = max(0, min(p.vmax(), base + int(value)))
                 self._vol_time = now
                 p.set_volume(self._vol_target)
+            return
+        if action == "scrub":      # Vor/Zurück gehalten: ein Stück spulen
+            # Kommt die Box nicht nach, entfällt der Schritt – sonst spult sie nach dem Loslassen weiter
+            if not self._scrub_lock.acquire(blocking=False):
+                return
+            try:
+                if self.controller == "spotify":
+                    asyncio.run_coroutine_threadsafe(
+                        self.spotify.command(action, value), self.loop).result(timeout=8)
+                else:
+                    p.scrub(value)
+            finally:
+                self._scrub_lock.release()
+            self.emit("state", self.full_state())
+            return
+        if action == "scrub_end":  # losgelassen: neue Stelle auch ans Display
+            with self._scrub_lock:
+                self.publish_state()
             return
         if self.controller == "spotify" and action in SPOTIFY_ACTIONS:
             fut = asyncio.run_coroutine_threadsafe(

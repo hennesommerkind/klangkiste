@@ -168,6 +168,12 @@ class Spotify:
             await self._post("/player/prev", {"allow_seeking": True})
         elif action == "seek":
             await self._post("/player/seek", {"position": int(float(value) * 1000)})
+        elif action == "scrub":        # spulen, innerhalb des Titels
+            dur = (self.track.get("duration") or 0) / 1000
+            if dur:
+                pos = int(max(0, min(dur - 2, self.elapsed() + float(value))) * 1000)
+                await self._post("/player/seek", {"position": pos})
+                self._set_position(pos)
         elif action in ("vol_up", "vol_down", "volume", "vol_delta"):
             async with self._session.get(self.base + "/player/volume") as r:
                 v = await r.json()

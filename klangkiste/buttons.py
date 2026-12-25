@@ -1,10 +1,54 @@
 """Knöpfe an GPIO-Pins (gpiozero) inklusive Anlernmodus."""
 import logging
 import threading
+import time
 
 from .config import BUTTON_ACTIONS, BUTTON_PINS
 
 log = logging.getLogger("buttons")
+
+# Vor/Zurück gedrückt halten spult: ab HOLD Sekunden, dann alle PULSE Sekunden ein Stück,
+# je länger gehalten, desto größer (ab Sekunde, Sprungweite in Sekunden).
+SCRUB_HOLD, SCRUB_PULSE, SCRUB_MAX = 0.6, 0.4, 120
+SCRUB_STEPS = ((5, 15), (2, 8), (0, 4))
+
+
+class SkipButton:
+    """Vor/Zurück: kurz drücken springt (beim Loslassen), gedrückt halten spult."""
+
+    def __init__(self, dev, action, dispatch):
+        self.dev, self.action, self.dispatch = dev, action, dispatch
+        self.sign = 1 if action == "next" else -1
+        self.down = False      # Loslassen zählt nur nach einem eigenen Drücken
+        self.stop = None       # Ereignis, das das laufende Spulen beendet
+        dev.when_pressed, dev.when_held, dev.when_released = self.pressed, self.held, self.released
+
+    def pressed(self):
+        self.down = True
+
+    def held(self):
+        if not self.down or self.stop:
+            return
+        self.stop = threading.Event()
+        threading.Thread(target=self._scrub, args=(self.stop,), daemon=True, name="scrub").start()
+
+    def released(self):
+        down, self.down = self.down, False
+        stop, self.stop = self.stop, None
+        if stop:
+            stop.set()
+        elif down:
+            self.dispatch(self.action)
+
+    def _scrub(self, stop):
+        begin = time.monotonic()
+        while not stop.is_set() and not self.dev.closed:
+            t = time.monotonic() - begin
+            if t > SCRUB_MAX:      # klemmender Knopf
+                break
+            self.dispatch("scrub", self.sign * next(s for since, s in SCRUB_STEPS if t >= since))
+            stop.wait(SCRUB_PULSE)
+        self.dispatch("scrub_end")
 
 
 class Buttons:
@@ -42,11 +86,13 @@ class Buttons:
                     continue
                 seen.add(pin)
                 try:
-                    hold = {"shutdown": 2.0, "play_pause": 3.0}.get(action, 0.4)
+                    hold = {"shutdown": 2.0, "play_pause": 3.0, "next": SCRUB_HOLD, "prev": SCRUB_HOLD}.get(action, 0.4)
                     dev = Button(pin, pull_up=True, bounce_time=0.05, hold_time=hold,
                                  hold_repeat=action in ("vol_up", "vol_down"))
                     if action == "shutdown":
                         dev.when_held = lambda a=action: self.dispatch(a)
+                    elif action in ("next", "prev"):
+                        SkipButton(dev, action, self.dispatch)
                     else:
                         if action == "play_pause":  # drei Sekunden halten: Adresse ansagen
                             dev.when_held = lambda: self.dispatch("announce")

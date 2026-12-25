@@ -352,6 +352,32 @@ class Player:
     def seek(self, seconds):
         self._safe(lambda c: c.seekcur(max(0, float(seconds))))
 
+    def scrub(self, delta):
+        """Spult um delta Sekunden. Über Titelgrenzen hinweg, aber nicht aus der laufenden Folge
+        (bzw. dem Ordner) hinaus: am Anfang und kurz vor dem Ende bleibt es stehen."""
+        def go(c):
+            st = c.status()
+            dur = float(st.get("duration", 0) or 0)
+            if st.get("state") not in ("play", "pause") or "song" not in st or not dur:   # Stopp, Radio
+                return
+            pos, target = int(st["song"]), float(st.get("elapsed", 0) or 0) + float(delta)
+            if 0 <= target < dur - 1:
+                c.seekcur(target)
+                return
+            other = pos + (1 if target > 0 else -1)
+            if st.get("random") != "1" and 0 <= other < int(st.get("playlistlength", 0)):
+                here, there = c.playlistinfo(pos)[0], c.playlistinfo(other)[0]
+                odur = float(there.get("duration", 0) or 0)
+                if odur > 3 and self._episode_of(here.get("file", "")) == self._episode_of(there.get("file", "")):
+                    t = target - dur if target > 0 else odur + target
+                    c.seek(other, round(max(0, min(t, odur - 2)), 1))
+                    if st["state"] == "pause":
+                        c.pause(1)
+                    return
+            c.seekcur(max(0, dur - 3) if target > 0 else 0)
+
+        self._safe(go)
+
     def jump(self, pos):
         self._safe(lambda c: c.play(int(pos)))
 
