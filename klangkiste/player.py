@@ -89,6 +89,8 @@ class Player:
         elapsed = float(st.get("elapsed", 0) or 0)
         duration = float(st.get("duration", song.get("duration", 0)) or 0)
         title = _real_title(song.get("title")) or (song.get("name") if "://" in file else None)
+        if not title and "://" in file:
+            title = "Musik aus dem Haus"
         if not title and file:
             title = file.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         stream = any(o.get("outputname") == STREAM_OUTPUT and o.get("outputenabled") == "1" for o in outs)
@@ -327,6 +329,14 @@ class Player:
     def pause(self):
         if self.state.get("state") == "play":
             self._safe(lambda c: c.pause(1))
+
+    def interrupted(self):
+        """Gleich wird von außen (Music Assistant) gestoppt oder ersetzt, was läuft:
+        Stelle merken, damit das Hörspiel später dort weitergeht."""
+        if self.state.get("state") in ("play", "pause") and self.state.get("folder") is not None:
+            self.refresh()
+            self._user_stop = self.state.get("state") == "play"
+            self._save_resume(force=True)
 
     def stop(self):
         self._user_stop = True

@@ -976,7 +976,14 @@ const viewSettings = run(async () => {
   ${sec("bt", "Bluetooth-Kopfhörer", `<div id="bt"><p class="muted">Lade …</p></div>`)}
   ${sec("share", "Netzlaufwerk", `<div id="share"><p class="muted">Lade …</p></div>`)}
   ${sec("house", "Im Haus hören", `
-    <h2>MusicCast</h2><p>Die Box stellt ihren Ton als Stream bereit. Home Assistant kann ihn auf jedem MusicCast-Gerät abspielen. Der Ton kommt dort einige Sekunden verzögert an.</p>
+    ${sys.musicassistant ? `<h2>Music Assistant</h2>
+    <p>Die Box wird zum Lautsprecher in Music Assistant. Eine aufgelegte Figur gewinnt, und die Höchstlautstärke der Box gilt auch hier.</p>
+    <div class="status-line"><span class="pill ${sys.musicassistant.error ? "bad" : sys.musicassistant.connected ? "ok" : ""}">${sys.musicassistant.error ? esc(sys.musicassistant.error) : sys.musicassistant.connected ? "Verbunden" : sys.musicassistant.running ? "Wartet auf Music Assistant" : "Aus"}</span></div>
+    ${sw("ma-on", "Für Music Assistant freigeben", cfg.musicassistant.enabled)}
+    <label class="field"><span>Adresse von Music Assistant (nur sie darf sich verbinden)</span><input type="text" id="ma-host" value="${esc(cfg.musicassistant.host)}" placeholder="${esc(cfg.mqtt.host || "z. B. 192.168.178.20")}"></label>
+    <p class="small muted">In Music Assistant unter Einstellungen den Anbieter „Music Player Daemon (MPD)“ hinzufügen und eintragen: <code>${esc(sys.ip || sys.hostname)}:${sys.musicassistant.port}</code></p>
+    <button class="btn primary" id="ma-save">Speichern</button>` : ""}
+    <h2 style="margin-top:22px">MusicCast</h2><p>Die Box stellt ihren Ton als Stream bereit. Home Assistant kann ihn auf jedem MusicCast-Gerät abspielen. Der Ton kommt dort einige Sekunden verzögert an.</p>
     <p class="small muted">Adresse des Streams:</p><pre id="h-url">${esc(sys.stream_url)}</pre>
     <p class="small muted">Skript für Home Assistant:</p><pre id="h-ha">lädt …</pre>
     <button class="btn small" id="h-copy">Skript kopieren</button>
@@ -1056,6 +1063,8 @@ const viewSettings = run(async () => {
   // Haus
   fetch("/api/homeassistant").then((r) => r.text()).then((t) => { if ($("#h-ha")) $("#h-ha").textContent = t; });
   $("#h-copy").onclick = () => navigator.clipboard?.writeText($("#h-ha").textContent).then(() => toast("Kopiert"), () => toast("Bitte von Hand markieren und kopieren", "error"));
+
+  if ($("#ma-save")) $("#ma-save").onclick = () => save({ musicassistant: { enabled: $("#ma-on").checked, host: $("#ma-host").value.trim() } });
 
   // MQTT
   $("#m-save").onclick = () => save({ mqtt: { enabled: $("#m-on").checked, host: $("#m-host").value.trim(), port: +$("#m-port").value || 1883, username: $("#m-user").value.trim(), password: $("#m-pass").value, base_topic: $("#m-base").value.trim() || "klangkiste", discovery: $("#m-disc").checked } });

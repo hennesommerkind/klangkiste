@@ -49,6 +49,10 @@ DEFAULTS = {
         "base_topic": "klangkiste",
         "discovery": True,
     },
+    "musicassistant": {
+        "enabled": False,    # Klangkiste als Lautsprecher in Music Assistant
+        "host": "",          # nur diese Adresse darf sich verbinden; leer = MQTT-Server
+    },
     "backup": {
         "url": "https://webdav.hidrive.ionos.com/",
         "username": "",

@@ -9,6 +9,7 @@ einrichten, sichern.
 - **Spulen**: Vor/Zurück gedrückt halten (ab 0,6 Sekunden) spult, nach 2 und 5 Sekunden schneller – über
   Titelgrenzen hinweg, aber nicht aus der laufenden Folge hinaus. Kurz drücken springt beim Loslassen.
 - **MQTT** mit automatischer Erkennung in Home Assistant
+- **Music Assistant**: Box als Lautsprecher, nur für die eingetragene Adresse (Einstellungen › Im Haus hören)
 - **Im Haus hören**: MP3-Stream für MusicCast (über Home Assistant)
 - **Spotify Connect** (go-librespot): Spotify pausiert die Figur und gibt danach an sie zurück,
   die Knöpfe steuern immer die Quelle, die zuletzt gespielt hat

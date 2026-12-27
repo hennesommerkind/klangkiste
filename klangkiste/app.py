@@ -27,6 +27,7 @@ from .buttons import Buttons
 from .config import BUTTON_ACTIONS, BUTTON_PINS, Store
 from .library import IMAGES, Library, LibraryError
 from .mqtt import Mqtt
+from .musicassistant import Gateway
 from .player import Player
 from .rfid import CardWatcher, MockReader
 from .spotify import Spotify
@@ -56,6 +57,7 @@ class Box:
         self.buttons = Buttons(self.store, self.dispatch_threadsafe)
         self.mqtt = Mqtt(self.store, self._mqtt_cmd, self.full_state, __version__)
         self.backup = None
+        self.gateway = Gateway(self.store, args.mpd_host, args.mpd_port, self.player.vmax, self._ma_command)
         self.loop = None
         self.clients = set()
         self._unmute_to = 0
@@ -87,6 +89,7 @@ class Box:
         await asyncio.to_thread(system.running_revision)   # jetzt merken, nicht erst während eines Updates
         await asyncio.to_thread(self._init_hardware)
         self.mqtt.start()
+        await self.gateway.apply()
         app["scheduler"] = asyncio.create_task(self.backup.scheduler())
         app["updates"] = asyncio.create_task(self._update_checker())
         app["watcher"] = asyncio.create_task(self._library_watcher())
@@ -148,6 +151,7 @@ class Box:
     async def stop(self, app):
         app["scheduler"].cancel()
         app["updates"].cancel()
+        await self.gateway.stop()
         await self.spotify.stop()
         self.bluetooth.stop()
         self.network.stop()
@@ -366,6 +370,13 @@ class Box:
             log.info("Spotify spielt jetzt über %s", "Kopfhörer" if headphones else "Lautsprecher")
         except Exception as e:
             log.warning("Spotify-Ausgabe umschalten: %s", e)
+
+    def _ma_command(self, cmd, args):
+        """Music Assistant steuert den Abspieler (läuft in einem Thread, vor dem Befehl)."""
+        if cmd in ("clear", "stop"):
+            self.player.interrupted()
+        elif cmd == "play" or (cmd == "pause" and args[:1] == ["0"]):
+            self._take_over_from_spotify()
 
     def _take_over_from_spotify(self):
         """Karte oder Oberfläche startet etwas: Spotify pausieren, Box steuern."""
@@ -1217,6 +1228,14 @@ def _clean_patch(b, d):
                 raise ValueError("Port 8123 ist die Weboberfläche von Home Assistant – MQTT läuft auf Port 1883")
         m.pop("password_set", None)
         patch["mqtt"] = m
+    if "musicassistant" in d:
+        m = d["musicassistant"]
+        out = {}
+        if "enabled" in m:
+            out["enabled"] = bool(m["enabled"])
+        if "host" in m:
+            out["host"] = re.sub(r"^\w+://", "", str(m["host"]).strip()).split("/")[0].split(":")[0]
+        patch["musicassistant"] = out
     if "backup" in d:
         k = dict(d["backup"])
         if not k.get("password"):
@@ -1245,6 +1264,8 @@ async def api_config_set(request):
         await asyncio.to_thread(system.set_leds, patch["system"]["leds"])
     if "mqtt" in patch or "name" in patch:
         b.mqtt.start()
+    if "musicassistant" in patch or "mqtt" in patch:
+        await b.gateway.apply()
     if "audio" in patch or "bluetooth" in patch:
         vmax = b.player.vmax()
         if b.player.state.get("volume", 0) > vmax:
@@ -1403,6 +1424,7 @@ async def api_system(request):
                  "apk": (b.store.dir / "klangkiste.apk").is_file(),
                  "leds": system.leds_available(), "leds_on": b.store.config["system"]["leds"],
                  "spotify": b.spotify.available, "update_info": b.update_info,
+                 "musicassistant": b.gateway.status(),
                  "stream_url": f"http://{info['ip'] or info['hostname']}:{b.store.config['audio']['stream_port']}/klangkiste.mp3"})
     return ok(info)
 
