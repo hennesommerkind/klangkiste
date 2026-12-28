@@ -22,9 +22,9 @@ class Store:
     config = {"audio": {"stream": True, "stream_port": PORT}}
 
 
-async def get(method="GET"):
+async def get(method="GET", agent="x"):
     r, w = await asyncio.open_connection("127.0.0.1", PORT)
-    w.write(f"{method} /klangkiste.mp3 HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+    w.write(f"{method} /klangkiste.mp3 HTTP/1.1\r\nUser-Agent: {agent}\r\n\r\n".encode())
     head = await asyncio.wait_for(r.readuntil(b"\r\n\r\n"), 3)
     return head.decode(), r, w
 
@@ -53,7 +53,13 @@ async def main():
 
         _, r, w = await get()
         await until(lambda: s.listeners == ["127.0.0.1"])
-        assert len(await asyncio.wait_for(r.readexactly(stream.RATE), 3)) == stream.RATE   # Vorrat an Stille
+        n = int(stream.SEC * stream.BURST)
+        assert await asyncio.wait_for(r.readexactly(n), 3) == bytes(n)                       # Vorrat an Stille
+        _, r2, w2 = await get(agent="Linux CrKey/1.56")                                      # Google: mehr Vorrat
+        n = int(stream.SEC * stream.BURST_CAST)
+        assert len(await asyncio.wait_for(r2.readexactly(n), 0.5)) == n
+        w2.close()
+        await until(lambda: len(s._clients) == 1)
         await asyncio.sleep(0.2)
         os.write(keep, b"TON!" * 100)
         got = b""

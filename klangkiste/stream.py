@@ -20,8 +20,11 @@ log = logging.getLogger("stream")
 FIFO = "/var/lib/mpd/hausstream.fifo"
 RATE = 44100 * 4             # Bytes je Sekunde: 44,1 kHz, 16 Bit, stereo
 BITRATE = 192                # kbit/s
-BURST = BITRATE * 125 * 3 // 2    # 1,5 s zum schnellen Start
-MAX_LAG = BITRATE * 125 * 8       # so viel darf ein Lautsprecher hinterherhängen
+SEC = BITRATE * 125          # Bytes MP3 je Sekunde
+# Vorrat beim Verbinden, in Sekunden. Weniger heißt weniger Verzögerung – aber Google-Geräte
+# fangen mit zu wenig gar nicht erst an und sammeln dann 20 Sekunden lang.
+BURST, BURST_CAST = 1.5, 5
+MAX_LAG = SEC * 12       # so viel darf ein Lautsprecher hinterherhängen
 MAX_CLIENTS = 8
 TICK, GAP = 0.04, 0.25       # Takt; so lange darf Ton fehlen, bevor Stille eingesetzt wird
 HEAD = ("HTTP/1.1 {}\r\nContent-Type: {}\r\nConnection: close\r\nPragma: no-cache\r\n"
@@ -91,7 +94,8 @@ class HouseStream:
     async def _client(self, reader, writer):
         ip = (writer.get_extra_info("peername") or ("?",))[0]
         try:
-            req = (await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)).split(b"\r\n", 1)[0].split()
+            raw = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 10)
+            req = raw.split(b"\r\n", 1)[0].split()
             method = req[0].upper() if req else b""
             if method not in (b"GET", b"HEAD"):
                 writer.write(HEAD.format("405 Method Not Allowed", "text/plain").encode())
@@ -107,13 +111,19 @@ class HouseStream:
             if sock is not None:     # wer verschwindet, ohne sich abzumelden, fällt nach kurzer Zeit auf
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            start = self._recent.find(b"\xff\xfb")
-            if start >= 0:
-                writer.write(self._recent[start:])
-            self._clients[writer] = ip
-            log.info("%s hört mit", ip)
             if not self._engine or self._engine.done():
                 self._engine = asyncio.create_task(self._run())
+            want = int(SEC * (BURST_CAST if b"CrKey" in raw else BURST))
+            for _ in range(60):              # frisch gestartet: der Encoder braucht einen Moment
+                if len(self._recent) >= want or self._engine.done():
+                    break
+                await asyncio.sleep(0.05)
+            if not self.on or self._engine.done():
+                return
+            burst = self._recent[-want:]
+            writer.write(burst[max(0, burst.find(b"\xff\xfb")):])     # an einer Rahmengrenze anfangen
+            self._clients[writer] = ip
+            log.info("%s hört mit", ip)
             self.on_change()
             while await reader.read(1024):      # wartet auf das Auflegen
                 pass
@@ -127,7 +137,7 @@ class HouseStream:
                 writer.close()
 
     def _send(self, data):
-        self._recent = (self._recent + data)[-BURST:]
+        self._recent = (self._recent + data)[-int(SEC * BURST_CAST):]
         for w in list(self._clients):
             if w.transport.is_closing():
                 self._drop(w)
@@ -152,7 +162,7 @@ class HouseStream:
                     self._send(data)
 
             pump = asyncio.create_task(out())
-            proc.stdin.write(bytes(RATE * 3 // 2))     # Vorrat, damit die Lautsprecher schnell anfangen
+            proc.stdin.write(bytes(int(RATE * (BURST_CAST + 0.5))))     # Stille als Vorrat für die ersten Zuhörer
             clock = idle = time.monotonic()
             retry, rest = 0.0, b""
             while not pump.done():
