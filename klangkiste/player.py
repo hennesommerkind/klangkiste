@@ -8,6 +8,7 @@ import mpd
 
 log = logging.getLogger("player")
 SPEAKER_OUTPUT = "Lautsprecher"
+STREAM_OUTPUT = "Haus-Ton"      # Ton für den Haus-Stream, siehe stream.py
 HEADPHONE_OUTPUT = "Kopfhörer"
 
 
@@ -411,6 +412,16 @@ class Player:
         self._safe(go)
         if on and self.state.get("volume", 0) > self.vmax():
             self.set_volume(self.vmax())
+
+    def wake_stream_output(self):
+        """Der Ausgang für den Haus-Stream soll immer an sein; MPD merkt sich aber, wenn er einmal aus war."""
+        def go(c):
+            for o in c.outputs():
+                if o.get("outputname") == STREAM_OUTPUT and o.get("outputenabled") != "1":
+                    log.warning("Ausgang „%s“ war aus – eingeschaltet", STREAM_OUTPUT)
+                    c.enableoutput(o["outputid"])
+
+        self._safe(go)
 
     def set_volume(self, vol):
         vmax = self.vmax()

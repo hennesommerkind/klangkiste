@@ -32,9 +32,11 @@ HEAD = ("HTTP/1.1 {}\r\nContent-Type: {}\r\nConnection: close\r\nPragma: no-cach
 
 
 class HouseStream:
-    def __init__(self, store, on_change=None, fifo=FIFO, encoder=None):
+    def __init__(self, store, on_change=None, fifo=FIFO, encoder=None, playing=None, on_silent=None):
         self.store = store
         self.on_change = on_change or (lambda: None)
+        self.playing = playing or (lambda: False)       # läuft gerade etwas?
+        self.on_silent = on_silent or (lambda: None)    # es läuft etwas, hier kommt aber nichts an
         self.fifo = fifo
         self.encoder = encoder or ["lame", "--silent", "--flush", "-r", "-s", "44.1", "--bitwidth", "16",
                                    "--signed", "--little-endian", "-m", "j", "-q", "7", "--cbr", "-b", str(BITRATE),
@@ -163,7 +165,7 @@ class HouseStream:
 
             pump = asyncio.create_task(out())
             proc.stdin.write(bytes(int(RATE * (BURST_CAST + 0.5))))     # Stille als Vorrat für die ersten Zuhörer
-            clock = idle = time.monotonic()
+            clock = idle = heard = time.monotonic()
             retry, rest = 0.0, b""
             while not pump.done():
                 now = time.monotonic()
@@ -185,10 +187,17 @@ class HouseStream:
                     data = rest + data
                     cut = len(data) - len(data) % 4
                     data, rest = data[:cut], data[cut:]
-                    clock = now
+                    clock = heard = now
                 elif now - clock > GAP:
                     data, rest = bytes(int((now - clock) * RATE) // 4 * 4), b""
                     clock = now
+                if not self.playing():
+                    heard = now
+                elif now - heard > 3:                  # nur Stille, obwohl etwas läuft
+                    heard = now
+                    self.error = "Der Abspieler liefert keinen Ton für den Haus-Stream"
+                    log.warning(self.error)
+                    await asyncio.to_thread(self._wake)
                 if data:
                     if proc.stdin.transport.get_write_buffer_size() > RATE * 5:
                         raise OSError("Der Encoder kommt nicht hinterher")
@@ -213,6 +222,12 @@ class HouseStream:
                 await proc.wait()
             for w in list(self._clients):              # die Lautsprecher sollen merken, dass Schluss ist
                 self._drop(w)
+
+    def _wake(self):
+        try:
+            self.on_silent()
+        except Exception as e:                         # Abspieler gerade weg: gleich noch einmal
+            log.warning("Ausgang einschalten: %s", e)
 
     def _open(self):
         try:

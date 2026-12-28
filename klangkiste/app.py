@@ -60,7 +60,9 @@ class Box:
         self.mqtt = Mqtt(self.store, self._mqtt_cmd, self.full_state, __version__)
         self.backup = None
         self.gateway = Gateway(self.store, args.mpd_host, args.mpd_port, self.player.vmax, self._ma_command)
-        self.stream = HouseStream(self.store, self._on_stream, args.stream_fifo)
+        self.stream = HouseStream(self.store, self._on_stream, args.stream_fifo,
+                                  playing=lambda: self.player.state.get("state") == "play",
+                                  on_silent=self.player.wake_stream_output)
         self.loop = None
         self.clients = set()
         self._unmute_to = 0

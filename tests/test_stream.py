@@ -39,10 +39,12 @@ async def until(cond, secs=5):
 
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
+        play, silent = [False], []
         fifo = os.path.join(tmp, "f")
         os.mkfifo(fifo)
         keep = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)      # der „Abspieler“
-        s = stream.HouseStream(Store(), fifo=fifo, encoder=["cat"])
+        s = stream.HouseStream(Store(), fifo=fifo, encoder=["cat"], playing=lambda: play[0],
+                               on_silent=lambda: silent.append(1))
         await s.apply()
         assert s.on and s.listeners == []
 
@@ -73,6 +75,14 @@ async def main():
             except asyncio.TimeoutError:
                 break
         assert 1.4 * stream.RATE < n < 2.8 * stream.RATE, n
+
+        assert not silent                                    # Pause ist kein Fehler
+        play[0] = True                                       # es läuft etwas, aber es kommt kein Ton
+        await asyncio.gather(until(lambda: silent), asyncio.wait_for(r.readexactly(stream.RATE * 3), 6))
+        assert "keinen Ton" in s.error
+        os.write(keep, b"TON!" * 100)
+        await until(lambda: s.error == "")
+        play[0] = False
 
         old, stream.MAX_LAG = stream.MAX_LAG, 200000         # hängender Lautsprecher: fliegt, die anderen bleiben
         hang = socket.socket()
