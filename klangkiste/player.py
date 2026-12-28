@@ -7,7 +7,6 @@ import time
 import mpd
 
 log = logging.getLogger("player")
-STREAM_OUTPUT = "Hausstream"
 SPEAKER_OUTPUT = "Lautsprecher"
 HEADPHONE_OUTPUT = "Kopfhörer"
 
@@ -77,7 +76,7 @@ class Player:
 
     def refresh(self):
         try:
-            st, song, outs = self._call(lambda c: (c.status(), c.currentsong(), c.outputs()))
+            st, song = self._call(lambda c: (c.status(), c.currentsong()))
         except (ConnectionError, mpd.MPDError) as e:
             new = {"state": "offline", "volume": 0, "error": str(e)}
             self._publish(new)
@@ -93,7 +92,6 @@ class Player:
             title = "Musik aus dem Haus"
         if not title and file:
             title = file.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        stream = any(o.get("outputname") == STREAM_OUTPUT and o.get("outputenabled") == "1" for o in outs)
         ep, eps = self._episode_info(file)
         new = {
             "state": st.get("state", "stop"),
@@ -109,7 +107,6 @@ class Player:
             "elapsed": round(elapsed, 1),
             "duration": round(duration, 1),
             "random": st.get("random") == "1",
-            "stream": stream,
             "headphones": self.headphones,
             "episode": ep, "episodes": eps,
         }
@@ -423,14 +420,6 @@ class Player:
     def volume_step(self, direction):
         step = int(self.store.config["audio"]["volume_step"])
         self.set_volume(self.state.get("volume", 0) + direction * step)
-
-    def set_stream(self, on):
-        def go(c):
-            for o in c.outputs():
-                if o.get("outputname") == STREAM_OUTPUT:
-                    (c.enableoutput if on else c.disableoutput)(o["outputid"])
-
-        self._safe(go)
 
     def queue(self):
         try:

@@ -92,7 +92,7 @@ class Mqtt:
         if self.client and self.connected:
             s = {k: state.get(k) for k in ("state", "volume", "title", "artist", "album", "folder",
                                            "track", "tracks", "duration", "stream", "card", "headphones",
-                                           "elapsed", "episode", "episodes", "vmax", "spotify", "image_v", "idle")}
+                                           "elapsed", "episode", "episodes", "vmax", "spotify", "image_v", "idle", "listeners")}
             s["series"] = (state.get("folder") or "").split("/")[1] if (state.get("folder") or "").count("/") >= 2 else ""
             s["stream"] = "ON" if s.get("stream") else "OFF"
             self.client.publish(f"{self.base}/state", json.dumps(s, ensure_ascii=False), retain=True)
@@ -129,6 +129,11 @@ class Mqtt:
         cfg("switch", "hausstream", {"name": "Haus-Stream", "state_topic": st, "icon": "mdi:cast-audio",
                                      "value_template": "{{ value_json.stream }}",
                                      "command_topic": f"{base}/cmd/stream"})
+        # Wie viele Lautsprecher mithören; ihre Adressen stehen in den Attributen
+        cfg("sensor", "zuhoerer", {"name": "Haus-Stream Zuhörer", "state_topic": st, "icon": "mdi:speaker-multiple",
+                                   "value_template": "{{ (value_json.listeners or []) | count }}",
+                                   "json_attributes_topic": st,
+                                   "json_attributes_template": "{{ {'adressen': value_json.listeners or []} | tojson }}"})
         for key, label, icon in (("play_pause", "Play/Pause", "mdi:play-pause"), ("next", "Weiter", "mdi:skip-next"),
                                  ("prev", "Zurück", "mdi:skip-previous"), ("stop", "Stopp", "mdi:stop")):
             cfg("button", key, {"name": label, "icon": icon, "command_topic": f"{base}/cmd/{key}"})

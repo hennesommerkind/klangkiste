@@ -14,6 +14,7 @@ DEFAULTS = {
         "volume_step": 5,
         "resume": True,          # Hörspiele an der letzten Stelle fortsetzen
         "pause_on_remove": True,   # Kartenmodus: liegen lassen (True) oder antippen (False)
+        "stream": False,          # Ton als MP3 im Heimnetz bereitstellen (Haus-Stream)
         "stream_port": 8000,
     },
     "wifi": {

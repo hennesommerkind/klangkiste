@@ -22,6 +22,7 @@ from . import sounds
 from . import coversearch
 from . import display
 from . import episodes
+from . import stream
 from .network import HOTSPOT_IP, Network, NetworkError
 from .buttons import Buttons
 from .config import BUTTON_ACTIONS, BUTTON_PINS, Store
@@ -31,6 +32,7 @@ from .musicassistant import Gateway
 from .player import Player
 from .rfid import CardWatcher, MockReader
 from .spotify import Spotify
+from .stream import HouseStream
 
 # Befehle, die bei laufendem Spotify an Spotify gehen
 SPOTIFY_ACTIONS = {"play_pause", "play", "pause", "stop", "next", "prev", "seek", "volume", "vol_up", "vol_down", "vol_delta"}
@@ -58,6 +60,7 @@ class Box:
         self.mqtt = Mqtt(self.store, self._mqtt_cmd, self.full_state, __version__)
         self.backup = None
         self.gateway = Gateway(self.store, args.mpd_host, args.mpd_port, self.player.vmax, self._ma_command)
+        self.stream = HouseStream(self.store, self._on_stream, args.stream_fifo)
         self.loop = None
         self.clients = set()
         self._unmute_to = 0
@@ -90,6 +93,7 @@ class Box:
         await asyncio.to_thread(self._init_hardware)
         self.mqtt.start()
         await self.gateway.apply()
+        await self.stream.apply()
         app["scheduler"] = asyncio.create_task(self.backup.scheduler())
         app["updates"] = asyncio.create_task(self._update_checker())
         app["watcher"] = asyncio.create_task(self._library_watcher())
@@ -152,6 +156,7 @@ class Box:
         app["scheduler"].cancel()
         app["updates"].cancel()
         await self.gateway.stop()
+        await self.stream.stop()
         await self.spotify.stop()
         self.bluetooth.stop()
         self.network.stop()
@@ -197,7 +202,8 @@ class Box:
         s.update({"card": self.active_card, "spotify": False, "cover_url": None,
                   "controller": self.controller, "name": self.store.config["name"],
                   "update": bool(self.update_info.get("available")), "vmax": self.player.vmax(),
-                  "figure": None, "figure_scale": 1.0})
+                  "figure": None, "figure_scale": 1.0,
+                  "stream": self.stream.on, "listeners": self.stream.listeners})
         if s.get("folder") and self.controller != "spotify":
             fig, v, sc = self.library.figure_for(s["folder"])
             if fig:
@@ -261,6 +267,15 @@ class Box:
         full = self.full_state()
         self.emit("state", full)
         self.mqtt.publish_state(full)
+
+    def _on_stream(self):
+        self._on_player(self.player.state)
+
+    def set_stream(self, on):
+        """Haus-Stream ein/aus; bleibt über einen Neustart erhalten. Aufruf aus jedem Thread."""
+        if self.store.config["audio"]["stream"] != bool(on):
+            self.store.update_config({"audio": {"stream": bool(on)}})
+        asyncio.run_coroutine_threadsafe(self.stream.apply(), self.loop)
 
     def _on_spotify(self, kind):
         """Läuft im Ereignis-Thread. Spotify übernimmt beim Abspielen, die Karte
@@ -477,7 +492,7 @@ class Box:
             p.jump(value)
         elif action == "stream":
             on = value if isinstance(value, bool) else str(value).strip().upper() in ("ON", "1", "TRUE")
-            p.set_stream(on)
+            self.set_stream(on)
         elif action == "play_folder":
             self.library.path(value)
             self._take_over_from_spotify()
@@ -1424,7 +1439,7 @@ async def api_system(request):
                  "apk": (b.store.dir / "klangkiste.apk").is_file(),
                  "leds": system.leds_available(), "leds_on": b.store.config["system"]["leds"],
                  "spotify": b.spotify.available, "update_info": b.update_info,
-                 "musicassistant": b.gateway.status(),
+                 "musicassistant": b.gateway.status(), "stream_error": b.stream.error,
                  "stream_url": f"http://{info['ip'] or info['hostname']}:{b.store.config['audio']['stream_port']}/klangkiste.mp3"})
     return ok(info)
 
@@ -1558,6 +1573,7 @@ def main():
     ap.add_argument("--port", type=int, default=80)
     ap.add_argument("--mpd-host", default="127.0.0.1")
     ap.add_argument("--mpd-port", type=int, default=6600)
+    ap.add_argument("--stream-fifo", default=stream.FIFO, help="Ton des Abspielers für den Haus-Stream")
     ap.add_argument("--spotify-url", default="http://127.0.0.1:3678")
     ap.add_argument("--mock", action="store_true", help="ohne Hardware laufen (Test)")
     args = ap.parse_args()
