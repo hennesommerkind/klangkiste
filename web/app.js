@@ -352,7 +352,7 @@ function updateNow() {
   $("#np-sub").textContent = idle ? "Leg eine Karte auf oder wähle etwas unter „Musik“." : [s.artist, s.album && s.spotify ? s.album : "", s.episodes > 1 ? `Folge ${s.episode} von ${s.episodes}` : s.tracks > 1 ? `Titel ${s.track} von ${s.tracks}` : ""].filter(Boolean).join(" · ");
   $("#np-play").innerHTML = s.state === "play" ? ICON.pause : ICON.play;
   const vol = $("#np-vol");
-  if (!S.volBusy || Date.now() - S.volBusy > 1500) { vol.max = (s.headphones ? S.cfg?.bluetooth?.volume_max : S.cfg?.audio.volume_max) || 100; vol.value = s.volume; $("#np-volv").textContent = s.volume; vol.style.setProperty("--p", (s.volume / vol.max * 100) + "%"); }
+  if (!S.volBusy || Date.now() - S.volBusy > 1500) { vol.max = s.vmax || (s.headphones ? S.cfg?.bluetooth?.volume_max : S.cfg?.audio.volume_max) || 100; vol.value = s.volume; $("#np-volv").textContent = s.volume; vol.style.setProperty("--p", (s.volume / vol.max * 100) + "%"); }
   $("#np-stream").checked = !!s.stream;
   $("#np-hp").hidden = !s.headphones;
   $("#np-mute").hidden = idle || s.volume > 0 || (S.volBusy && Date.now() - S.volBusy < 1500);
@@ -951,6 +951,12 @@ const viewSettings = run(async () => {
       <label class="field"><span>Lautstärke beim Einschalten: <b id="g-vs-v">${cfg.audio.volume_start}</b></span><input type="range" id="g-vs" min="5" max="100" value="${cfg.audio.volume_start}"></label>
       <label class="field"><span>Höchste Lautstärke: <b id="g-vm-v">${cfg.audio.volume_max}</b></span><input type="range" id="g-vm" min="10" max="100" value="${cfg.audio.volume_max}"></label>
     </div>
+    <label class="switch"><span>Nachtabsenkung<br><span class="muted small">Nachts gilt eine niedrigere Höchstlautstärke (Lautsprecher)</span></span><input type="checkbox" id="g-night" ${cfg.audio.night ? "checked" : ""}></label>
+    <div id="g-night-box" ${cfg.audio.night ? "" : "hidden"}>
+      <label class="field"><span>Höchste Lautstärke nachts: <b id="g-nm-v">${cfg.audio.night_max}</b></span><input type="range" id="g-nm" min="5" max="100" value="${cfg.audio.night_max}"></label>
+      <div class="grid2"><label class="field"><span>von</span><input type="time" id="g-nf" value="${cfg.audio.night_from}"></label>
+      <label class="field"><span>bis</span><input type="time" id="g-nt" value="${cfg.audio.night_to}"></label></div>
+    </div>
     <p style="font-weight:650;font-size:.9rem;margin:8px 0 6px">Kartenmodus</p>
     <div class="choices">
       <label class="choice"><input type="radio" name="g-mode" value="place" ${cfg.audio.pause_on_remove ? "checked" : ""}><span><b>Auflegen und liegen lassen</b><br><span class="muted small">Karte drauf: spielt. Karte weg: Pause. Dieselbe Karte wieder drauf: geht weiter.</span></span></label>
@@ -1029,7 +1035,9 @@ const viewSettings = run(async () => {
 
   // Allgemein
   for (const k of ["vs", "vm"]) $("#g-" + k).oninput = (e) => $("#g-" + k + "-v").textContent = e.target.value;
-  $("#g-save").onclick = () => save({ name: $("#g-name").value, audio: { volume_start: Math.min(+$("#g-vs").value, +$("#g-vm").value), volume_max: +$("#g-vm").value, resume: $("#g-resume").checked, pause_on_remove: $('[name="g-mode"]:checked').value === "place" } });
+  $("#g-night").onchange = (e) => { $("#g-night-box").hidden = !e.target.checked; };
+  $("#g-nm").oninput = (e) => { $("#g-nm-v").textContent = e.target.value; };
+  $("#g-save").onclick = () => save({ name: $("#g-name").value, audio: { volume_start: Math.min(+$("#g-vs").value, +$("#g-vm").value), volume_max: +$("#g-vm").value, night: $("#g-night").checked, night_max: +$("#g-nm").value, night_from: $("#g-nf").value || "22:00", night_to: $("#g-nt").value || "07:00", resume: $("#g-resume").checked, pause_on_remove: $('[name="g-mode"]:checked').value === "place" } });
 
   // Knöpfe
   let btns = cfg.buttons.map((b) => ({ ...b }));

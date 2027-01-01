@@ -12,6 +12,10 @@ DEFAULTS = {
         "volume_start": 40,
         "volume_max": 80,
         "volume_step": 5,
+        "night": False,          # Nachtabsenkung: nachts gilt eine niedrigere Höchstlautstärke (Lautsprecher)
+        "night_max": 30,
+        "night_from": "22:00",
+        "night_to": "07:00",
         "resume": True,          # Hörspiele an der letzten Stelle fortsetzen
         "pause_on_remove": True,   # Kartenmodus: liegen lassen (True) oder antippen (False)
         "stream": False,          # Ton als MP3 im Heimnetz bereitstellen (Haus-Stream)

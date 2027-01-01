@@ -1,6 +1,7 @@
 import re
 """Wiedergabe über MPD (Music Player Daemon)."""
 import logging
+from datetime import datetime
 import threading
 import time
 
@@ -392,7 +393,20 @@ class Player:
     def vmax(self):
         if self.headphones:
             return int(self.store.config["bluetooth"]["volume_max"])
-        return int(self.store.config["audio"]["volume_max"])
+        a = self.store.config["audio"]
+        top = int(a["volume_max"])
+        return min(top, int(a.get("night_max", 30))) if self.night() else top
+
+    def night(self):
+        """Gilt gerade die Nachtabsenkung? (nur für den Lautsprecher, Kopfhörer haben ihre eigene Grenze)"""
+        a = self.store.config["audio"]
+        if not a.get("night"):
+            return False
+        start, end = str(a.get("night_from") or "22:00"), str(a.get("night_to") or "07:00")
+        now = datetime.now().strftime("%H:%M")
+        if start == end:
+            return False
+        return (start <= now or now < end) if start > end else (start <= now < end)
 
     def set_headphones(self, on):
         """Ausgabe umschalten. Beim Trennen wird pausiert, damit es nicht

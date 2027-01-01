@@ -100,6 +100,7 @@ class Box:
         app["updates"] = asyncio.create_task(self._update_checker())
         app["watcher"] = asyncio.create_task(self._library_watcher())
         asyncio.create_task(self._startup_volume())
+        app["night"] = asyncio.create_task(self._night_watch())
         self.spotify.start()
         self.bluetooth.start()
         if not self.mock:
@@ -142,6 +143,26 @@ class Box:
                     await asyncio.to_thread(sounds.chime, self.store.config["audio"]["volume_start"])
                 return
             await asyncio.sleep(1)
+
+    async def _night_watch(self):
+        """Nachtabsenkung: Beginnt sie, während etwas läuft, wird die Lautstärke heruntergeholt."""
+        was = None
+        while True:
+            try:
+                vmax, night = self.player.vmax(), self.player.night()
+                if self.player.state.get("state") != "offline" and self.player.state.get("volume", 0) > vmax:
+                    log.info("Lautstärke auf %s begrenzt%s", vmax, " (Nachtabsenkung)" if night else "")
+                    await asyncio.to_thread(self.player.set_volume, vmax)
+                if self.controller == "spotify" and night and was is False:
+                    await self.spotify.command("vol_delta", 0, vmax)      # Spotify regelt selbst: dort nachziehen
+                if night != was and was is not None:
+                    self.publish_state()                               # Regler der Oberfläche anpassen
+                was = night
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning("Nachtabsenkung: %s", e)
+            await asyncio.sleep(20)
 
     async def _update_checker(self):
         await asyncio.sleep(90)
@@ -203,7 +224,7 @@ class Box:
         s = dict(self.player.state)
         s.update({"card": self.active_card, "spotify": False, "cover_url": None,
                   "controller": self.controller, "name": self.store.config["name"],
-                  "update": bool(self.update_info.get("available")), "vmax": self.player.vmax(),
+                  "update": bool(self.update_info.get("available")), "vmax": self.player.vmax(), "night": self.player.night(),
                   "figure": None, "figure_scale": 1.0,
                   "stream": self.stream.on, "listeners": self.stream.listeners})
         if s.get("folder") and self.controller != "spotify":
@@ -1167,9 +1188,16 @@ def _clean_patch(b, d):
         for k in ("volume_start", "volume_max", "volume_step"):
             if k in a:
                 out[k] = max(1, min(100, int(a[k])))
-        for k in ("resume", "pause_on_remove"):
+        for k in ("resume", "pause_on_remove", "night"):
             if k in a:
                 out[k] = bool(a[k])
+        if "night_max" in a:
+            out["night_max"] = max(5, min(100, int(a["night_max"])))
+        for k in ("night_from", "night_to"):
+            if k in a:
+                if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(a[k])):
+                    raise ValueError("Bitte eine Uhrzeit wie 22:00 angeben")
+                out[k] = str(a[k])
         patch["audio"] = out
     if "system" in d:
         if "leds" in d["system"]:

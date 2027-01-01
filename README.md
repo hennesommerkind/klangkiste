@@ -25,6 +25,8 @@ einrichten, sichern.
   **Ruhezeit** von 19 bis 7 Uhr: Dann sagt und spielt die Box von selbst nichts (kein Startton, keine
   Not-WLAN-Ansage); die Ansage per Knopf geht immer. Zeiten: `quiet_from`/`quiet_to` unter `system` in der
   `config.json`.
+- **Nachtabsenkung**: in den Einstellungen einschaltbar – nachts (Vorgabe 22 bis 7 Uhr) gilt für den
+  Lautsprecher eine niedrigere Höchstlautstärke (Vorgabe 30). Läuft beim Beginn noch etwas, wird es leiser.
 - **Lämpchen aus**: rote und grüne LED des Raspberry Pi in den Einstellungen abschaltbar
 - **Suche** in Hörspielen, Musik (Ordner und Titel) und Karten
 - **Web-App**: auf dem Startbildschirm ablegen (iPhone vollständig; Android mit voller
